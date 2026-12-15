@@ -3,7 +3,7 @@ FROM node:24 AS builder
 WORKDIR /app
 
 COPY package.json  ./
-RUN npm install --legacy-peer-deps
+RUN npm install
 
 COPY . .
 RUN npm run build
@@ -14,7 +14,7 @@ WORKDIR /app
 
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/package-lock.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
+RUN npm ci --omit=dev
 
 # Copy built app and all necessary files for TanStack React Start
 COPY --from=builder /app/dist ./dist
