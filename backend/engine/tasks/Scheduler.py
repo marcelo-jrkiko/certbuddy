@@ -7,6 +7,7 @@ import time
 from flask import current_app
 import schedule
 
+from helpers.TaskLogging import get_task_logger
 from engine.tasks.RenewalTask import RenewalTask
 from engine.tasks.CleanupExpiredCertificatesTask import CleanupExpiredCertificatesTask
 from engine.tasks.CleanupOlderRequestTask import CleanupOlderRequestsTask
@@ -37,8 +38,7 @@ class Scheduler:
     def run_task(self, name):
         for task in self.tasks:
             if task["name"] == name:
-                task["function"]()
-                break
+                return task["function"]()
 
     def start(self):
         # Schedule tasks
@@ -68,26 +68,19 @@ class Scheduler:
         self.continuous_thread.start()
         return self.cease_continuous_run
         
+    def _execute(self, task_name, label, task_factory):
+        """Run a task, logging to its own log file. Returns True on success."""
+        logger = get_task_logger(task_name)
+        try:
+            logger.info(f"Running {label} task...")
+            task_factory().run()
+            return True
+        except Exception as e:
+            logger.exception(f"Error running {label} task: {e}")
+            return False
     def _run_renewal_task(self):
-        try:
-            self.logger.info("Running renewal task...")
-            task = RenewalTask()
-            task.run()
-        except Exception as e:
-            self.logger.error(f"Error running renewal task: {e}")
-            
+        return self._execute("Certificate_Renewal_Task", "renewal", RenewalTask)
     def _run_cleanup_expired_certificates_task(self):
-        try:
-            self.logger.info("Running cleanup expired certificates task...")
-            task = CleanupExpiredCertificatesTask()
-            task.run()
-        except Exception as e:
-            self.logger.error(f"Error running cleanup expired certificates task: {e}")
-            
+        return self._execute("Cleanup_Expired_Certificates_Task", "cleanup expired certificates", CleanupExpiredCertificatesTask)
     def _run_cleanup_older_requests_task(self):
-        try:
-            self.logger.info("Running cleanup older requests task...")
-            task = CleanupOlderRequestsTask()
-            task.run()
-        except Exception as e:
-            self.logger.error(f"Error running cleanup older requests task: {e}")
+        return self._execute("Cleanup_Older_Requests_Task", "cleanup older requests", CleanupOlderRequestsTask)

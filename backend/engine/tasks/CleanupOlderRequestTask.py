@@ -3,6 +3,7 @@
 
 import datetime
 import logging
+from helpers.TaskLogging import get_task_logger
 
 from engine.models.certificate_request import CertificateRequestStatus
 from helpers.DataBackend import getMasterBackendClient
@@ -10,7 +11,7 @@ from utils import Config
 
 class CleanupOlderRequestsTask:
     def __init__(self):
-        self.logger = logging.getLogger(__name__)
+        self.logger = get_task_logger("Cleanup_Older_Requests_Task")
         self.backend = getMasterBackendClient()
 
     def remove_requests(self, filter):

@@ -186,23 +186,26 @@ class CertificateRequester:
     def renew_certificate(self, certificate_id: str):
         """Renew a certificate by its ID"""
         backend = getMasterBackendClient()
-        cert = backend.get("certificates", certificate_id)
+        cert = backend.get_item("certificates", certificate_id)
+        if not cert:
+            raise Exception(f"Certificate {certificate_id} not found")
         
         if not cert.get("can_renew", True):
             self.logger.warning(f"Certificate {certificate_id} is not eligible for renewal")
             raise Exception("Certificate is not eligible for renewal")
         
-        self.event_dispatcher.dispatch("cert.expired", cert['issue_to'], {
+        self.event_dispatcher.dispatch("cert.expired", cert['issued_to'], {
                 "request_id": cert['id'],
-                "domain": cert['domain'],
-                'user_id': cert['issue_to']
+                "domain": cert['common_name'],
+                'user_id': cert['issued_to']
             })
             
         # Find the last certificate request for this certificate
         cert_requests = backend.search("certificate_request", {
             "certificate": cert['id'],
             "status": "issued"
-        }, sort="-date_created", limit=1)
+        })
+        cert_requests = sorted(cert_requests, key=lambda r: r.get("date_created") or "", reverse=True)
 
         if not cert_requests:
             self.logger.error(f"No issued certificate request found for certificate {cert['id']}")
@@ -226,7 +229,7 @@ class CertificateRequester:
             raise Exception(f"Challenge {challenge_type} does not support automatic renewal")
 
         new_request = {
-            "domain": cert['domain'],
+            "domain": cert['common_name'],
             "issue_to": last_request['issue_to'],
             "challenge_type": last_request['challenge_type'],
             "certificate_authority": last_request['certificate_authority'],
@@ -239,7 +242,14 @@ class CertificateRequester:
         created_request = backend.create("certificate_request", new_request)
         self.logger.info(f"Created renewal request {created_request['id']} for certificate {cert['id']}")
         
-        return self.start_request_async(created_request)
+        return self.start_request_async(CertificateRequest(**created_request))
+
+    def wait_for_request(self, thread_id: str):
+        """Block until the thread started for a request finishes."""
+        with self._thread_pool_lock:
+            thread_info = self._thread_pool.get(thread_id)
+        if thread_info:
+            thread_info["thread"].join()
     
     def process_request(self, request: CertificateRequest):         
         backendClient = getMasterBackendClient()  

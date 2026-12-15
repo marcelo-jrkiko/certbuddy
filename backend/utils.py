@@ -26,6 +26,9 @@ class Config:
     
     # Directories
     LOGS_DIR = os.getenv('ENGINE_LOGS_DIR', '/var/log/certbuddy')
+    # Log rotation (per-task log files)
+    LOG_MAX_BYTES = int(os.getenv('ENGINE_LOG_MAX_BYTES', 5 * 1024 * 1024))
+    LOG_BACKUP_COUNT = int(os.getenv('ENGINE_LOG_BACKUP_COUNT', 5))
     HTTP_CHALLENGE_DIR = os.getenv('ENGINE_HTTP_CHALLENGE_DIR', '/var/www/http_challenges')
     NGINX_CONFIG_DIR = os.getenv('ENGINE_NGINX_CONFIG_DIR', '/etc/nginx/conf.d')
     

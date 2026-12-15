@@ -77,6 +77,25 @@ This document explains all environment variables used by CertBuddy for configura
 - **Example**: `120`, `90`, `180`
 - **Note**: Certificates are only deleted if they are no longer active
 
+## Logging Configuration
+Each scheduler task writes to its own rotating file in `<ENGINE_LOGS_DIR>/tasks/<task_name>.log`; the CLI writes to `<ENGINE_LOGS_DIR>/cli.log`.
+### `ENGINE_LOG_MAX_BYTES`
+- **Type**: Integer (bytes)
+- **Default**: `5242880` (5 MiB)
+- **Description**: Size at which a log file is rotated
+### `ENGINE_LOG_BACKUP_COUNT`
+- **Type**: Integer
+- **Default**: `5`
+- **Description**: Number of rotated files kept per log
+## Command Line Interface
+Run from the `backend/` directory:
+```
+python cli.py tasks list
+python cli.py tasks run <task name | all>
+python cli.py certificates expired [--active-only] [--json]
+python cli.py certificates renew <certificate id>
+```
+Commands exit with `0` on success, `1` on failure and `2` on invalid usage.
 ## Configuration File Location
 
 Environment variables are loaded from the `.env` file located in the root of the project:
