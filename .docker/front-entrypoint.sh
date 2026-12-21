@@ -6,6 +6,8 @@ echo "Starting Frontend with Wrangler..."
 # Fallback to explicit script/assets so container startup does not depend on wrangler.json generation.
 cd /app/dist/server
 if [ -f ./wrangler.json ]; then
+	# The Vite plugin's bundled wrangler emits "legacy_env", which newer wrangler rejects.
+	sed -i 's/"legacy_env":\(true\|false\),//' ./wrangler.json
 	npx wrangler dev --config ./wrangler.json --host 0.0.0.0 --port 3000 &
 elif [ -f ./index.js ]; then
 	npx wrangler dev ./index.js --assets=../client --compatibility-date=2025-09-24 --host 0.0.0.0 --port 3000 &
