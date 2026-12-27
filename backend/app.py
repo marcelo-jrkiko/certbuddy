@@ -40,6 +40,8 @@ register_tasks_routes(app)
 
 app.swagger = Swagger(app)
 
+scheduler.dispatch_renewal_now()
+
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""

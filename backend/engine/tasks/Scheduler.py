@@ -34,7 +34,16 @@ class Scheduler:
                 "schedule": f"every(24).hours"
             }
         ]
+
+        
     
+    def dispatch_renewal_now(self):
+        """Run the renewal task once in a background thread, to renew expired certificates right away."""
+        thread = threading.Thread(target=self._run_renewal_task, name="Initial_Certificate_Renewal", daemon=True)
+        thread.start()
+        self.logger.info("Dispatched initial certificate renewal task in background")
+        return thread
+
     def run_task(self, name):
         for task in self.tasks:
             if task["name"] == name:
