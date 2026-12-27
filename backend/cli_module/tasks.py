@@ -1,5 +1,6 @@
 """Scheduler task commands."""
 import os
+import subprocess
 import sys
 
 from .base import CommandCategory, EXIT_OK, EXIT_FAILED, EXIT_USAGE
@@ -14,6 +15,9 @@ class TaskCommands(CommandCategory):
         run = subparsers.add_parser("run", help="run a scheduler task now")
         run.add_argument("name", help="task name (see 'tasks list') or 'all'")
         run.set_defaults(func=self.run)
+        renew = subparsers.add_parser("renew", help="dispatch the certificate renewal task")
+        renew.add_argument("--detach", action="store_true", help="start it in the background and return immediately")
+        renew.set_defaults(func=self.renew)
 
     @staticmethod
     def _build_scheduler(config):
@@ -48,3 +52,20 @@ class TaskCommands(CommandCategory):
                 print(f"Task {name} failed, see the task log in {os.path.join(config.LOGS_DIR, 'tasks')}", file=sys.stderr)
                 exit_code = EXIT_FAILED
         return exit_code
+
+    RENEWAL_TASK = "Certificate_Renewal_Task"
+
+    def renew(self, args, config):
+        if args.detach:
+            process = subprocess.Popen(
+                [sys.executable, os.path.abspath(sys.argv[0]), "tasks", "run", self.RENEWAL_TASK],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            print(f"Renewal task dispatched in background (pid {process.pid}). "
+                  f"Follow it with 'requests processing'")
+            return EXIT_OK
+        args.name = self.RENEWAL_TASK
+        return self.run(args, config)

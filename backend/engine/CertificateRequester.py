@@ -6,6 +6,7 @@ from flask import config
 
 from engine.storage.BaseCertificateStorage import CertificateStorageFileType
 import utils
+from helpers.TaskLogging import get_request_logger, close_request_logger
 from engine.events.EventDispatcher import EventDispatcher
 from engine.authorities.CloudflareOriginCA import CloudflareOriginCA
 from engine.authorities.LetsEncryptCA import LetsEncryptCA
@@ -254,11 +255,9 @@ class CertificateRequester:
     def process_request(self, request: CertificateRequest):         
         backendClient = getMasterBackendClient()  
              
-        try:  
-            self.logger.addHandler(logging.FileHandler(f"{utils.Config.LOGS_DIR}/request_{request.id}.log"))
-            self.logger.setLevel(logging.DEBUG)
-            
-            self.logger.info(f"Processing certificate request {request.id} for domain {request.domain} and user {request.issue_to}")
+        logger = get_request_logger(request.id)
+        try:
+            logger.info(f"Processing certificate request {request.id} for domain {request.domain} and user {request.issue_to}")
             
             self.event_dispatcher.dispatch("cert.requested", request.issue_to, {
                 "request_id": request.id,
@@ -268,7 +267,7 @@ class CertificateRequester:
             
             userRepo = UserRepository()
             
-            self.logger.info(f"Retrieving challenge and CA config for user {request.issue_to}")        
+            logger.info(f"Retrieving challenge and CA config for user {request.issue_to}")        
             # Get the Challenge Config for the request challenge
             challenge_config = userRepo.get_challenge_config(request.issue_to, request.challenge_type, request.domain)
                         
@@ -276,45 +275,48 @@ class CertificateRequester:
             ca_config = userRepo.get_certificate_authority_config(request.issue_to, request.certificate_authority, request.domain)
             
             if not challenge_config and request.challenge_type != "EMPTY":
-                self.logger.error(f"No challenge config found for user {request.issue_to}")
+                logger.error(f"No challenge config found for user {request.issue_to}")
                 raise Exception("No challenge config found for user")
             elif not challenge_config and request.challenge_type == "EMPTY":
-                self.logger.info(f"Request {request.id} has challenge type EMPTY, using default no-challenge config")
+                logger.info(f"Request {request.id} has challenge type EMPTY, using default no-challenge config")
                 challenge_config = {
                     "config": {}
                 }
             
             if not ca_config:
-                self.logger.error(f"No certificate authority config found for user {request.issue_to}")
+                logger.error(f"No certificate authority config found for user {request.issue_to}")
                 raise Exception("No certificate authority config found for user")
             
             challenge_config = userRepo.merge_shared_config(request.issue_to, challenge_config)
             ca_config = userRepo.merge_shared_config(request.issue_to, ca_config)
             
             # Instantiate the Challenge and CA classes based on the request
-            self.logger.info(f"Instantiating challenge and CA for request {request.id} - Challenge: {request.challenge_type}, CA: {request.certificate_authority}")
+            logger.info(f"Instantiating challenge and CA for request {request.id} - Challenge: {request.challenge_type}, CA: {request.certificate_authority}")
             
             challenge_class = self.get_avaliable_challenges().get(request.challenge_type)
             ca_class = self.get_avaliable_certificate_authorities().get(request.certificate_authority)
             
             challenge_obj = challenge_class["class"]()       
-            ca_obj = ca_class["class"]()        
+            ca_obj = ca_class["class"]()
+            # Share the request logger so CA/challenge logs land in the same request file
+            challenge_obj.logger = logger.getChild(challenge_obj.__class__.__name__)
+            ca_obj.logger = logger.getChild(ca_obj.__class__.__name__)
             
             # Loads the challenge and CA configuration
-            self.logger.info(f"Configuring challenge and CA for request {request.id}")
+            logger.info(f"Configuring challenge and CA for request {request.id}")
             challenge_obj.configure(request, challenge_config.get('config'))
             ca_obj.configure(ca_config.get('config'))
             
             # Call the CA to issue the certificate based on the request and challenge
-            self.logger.info(f"Issuing certificate for request {request.id}, ca: {ca_obj.__class__.__name__}, challenge: {challenge_obj.__class__.__name__}")
+            logger.info(f"Issuing certificate for request {request.id}, ca: {ca_obj.__class__.__name__}, challenge: {challenge_obj.__class__.__name__}")
             ca_response : CA_Response = ca_obj.issue(request, challenge_obj)
             
             if not ca_response.get("okay"):
-                self.logger.error(f"Certificate issuance failed for request {request.id} with error: {ca_response.get('error_message')}")
+                logger.error(f"Certificate issuance failed for request {request.id} with error: {ca_response.get('error_message')}")
                 raise Exception(f"Certificate issuance failed: {ca_response.get('error_message')}")
             
             # Store the issued certificate and key in the storage 
-            self.logger.info(f"Storing issued certificate for request {request.id} in storage")
+            logger.info(f"Storing issued certificate for request {request.id} in storage")
             storage = StorageBackend.get_certificate_storage(backendClient)
             
             cert_file_id = None
@@ -343,10 +345,10 @@ class CertificateRequester:
                       
             # 
             if not cert_file_id or not key_file_id:
-                self.logger.error(f"Failed to upload certificate or key for request {request.id}")
+                logger.error(f"Failed to upload certificate or key for request {request.id}")
                 raise Exception("Failed to upload certificate or key")
             
-            self.logger.info(f"Certificate and key files uploaded for request {request.id} with cert_file_id: {cert_file_id} and key_file_id: {key_file_id}")
+            logger.info(f"Certificate and key files uploaded for request {request.id} with cert_file_id: {cert_file_id} and key_file_id: {key_file_id}")
             
             # tags
             tags = request.config.get("tags", []) if request.config else []
@@ -370,7 +372,7 @@ class CertificateRequester:
                 "can_renew": can_renew
             })
             
-            self.logger.info(f"New certificate record created for request {request.id} with certificate ID: {new_certificate.get('id')}")
+            logger.info(f"New certificate record created for request {request.id} with certificate ID: {new_certificate.get('id')}")
 
             # Update the request with the certificate details and mark it as completed
             backendClient.update("certificate_request", request.id, {
@@ -398,10 +400,10 @@ class CertificateRequester:
                 "certificate_id": new_certificate.get('id')
             })
             
-            self.logger.info(f"Certificate request {request.id} marked as ISSUED with certificate ID: {new_certificate.get('id')}")
+            logger.info(f"Certificate request {request.id} marked as ISSUED with certificate ID: {new_certificate.get('id')}")
         except Exception as e:
-            self.logger.error(f"Error processing certificate request {request.id}:")     
-            self.logger.exception(e)       
+            logger.error(f"Error processing certificate request {request.id}:")     
+            logger.exception(e)       
             
             request.config = request.config or {}
             request.config["error"] = str(e)
@@ -417,3 +419,5 @@ class CertificateRequester:
                 'user_id': request.issue_to,
                 "error": str(e)
             })
+        finally:
+            close_request_logger(logger)

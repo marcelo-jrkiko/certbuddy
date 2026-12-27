@@ -9,11 +9,12 @@ from dotenv import load_dotenv
 
 from .base import EXIT_FAILED
 from .certificates import CertificateCommands
+from .requests import RequestCommands
 from .tasks import TaskCommands
 
 load_dotenv()
 
-CATEGORIES = [TaskCommands(), CertificateCommands()]
+CATEGORIES = [TaskCommands(), CertificateCommands(), RequestCommands()]
 
 
 def setup_logging(config, verbose: bool):

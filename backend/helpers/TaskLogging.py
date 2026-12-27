@@ -42,3 +42,29 @@ def get_task_logger(task_name: str) -> logging.Logger:
         if logger.level == logging.NOTSET:
             logger.setLevel(logging.DEBUG)
     return logger
+
+
+def get_request_logger(request_id) -> logging.Logger:
+    """Return the logger for one certificate request, writing to <LOGS_DIR>/request_<id>.log.
+    Components used by the request (CA, challenge) should use `logger.getChild(name)`
+    so their records reach the same file. Call close_request_logger when done.
+    """
+    from utils import Config  # local import: Config creates directories on import
+    logger = logging.getLogger(f"request.{_slug(str(request_id))}")
+    with _lock:
+        if not any(getattr(h, "_certbuddy_request", None) == str(request_id) for h in logger.handlers):
+            handler = logging.FileHandler(os.path.join(Config.LOGS_DIR, f"request_{request_id}.log"), encoding="utf-8")
+            handler.setFormatter(logging.Formatter(LOG_FORMAT))
+            handler._certbuddy_request = str(request_id)
+            logger.addHandler(handler)
+        logger.setLevel(logging.DEBUG)
+    return logger
+
+
+def close_request_logger(logger: logging.Logger) -> None:
+    """Detach and close the request file handlers so threads do not leak file descriptors."""
+    with _lock:
+        for handler in list(logger.handlers):
+            if getattr(handler, "_certbuddy_request", None) is not None:
+                logger.removeHandler(handler)
+                handler.close()
