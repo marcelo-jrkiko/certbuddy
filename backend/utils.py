@@ -32,6 +32,9 @@ class Config:
     HTTP_CHALLENGE_DIR = os.getenv('ENGINE_HTTP_CHALLENGE_DIR', '/var/www/http_challenges')
     NGINX_CONFIG_DIR = os.getenv('ENGINE_NGINX_CONFIG_DIR', '/etc/nginx/conf.d')
     
+    # Optional IP used to reach the server directly during HTTP pre-validation (empty/'none' = default request)
+    PREVALIDATION_HTTP_SERVER_IP = os.getenv('ENGINE_PREVAL_HTTP_SERVER_IP', '')
+    
     LOGS_DIR = os.path.abspath(LOGS_DIR)
     if not os.path.exists(LOGS_DIR):
         os.makedirs(LOGS_DIR, exist_ok=True)        

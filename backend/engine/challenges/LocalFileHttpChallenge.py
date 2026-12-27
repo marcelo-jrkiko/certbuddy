@@ -86,11 +86,22 @@ server {{
             "actual_content": None
         }
         
+        http_server_ip = self.config.get("http_server_ip")
+        if http_server_ip is None:
+            http_server_ip = Config.PREVALIDATION_HTTP_SERVER_IP
+        http_server_ip = str(http_server_ip or "").strip()
+        request_url = url
+        request_headers = {}
+        if http_server_ip and http_server_ip.lower() != "none":
+            request_url = f"http://{http_server_ip}/{key}"
+            request_headers["Host"] = domain
+            test_result["server_ip"] = http_server_ip
+            
         if not skipValidation:        
             while tryCount < 3 and not isOk:
                 try:
-                    self.logger.info(f"Making GET request to {url} to validate the challenge for domain {domain} with key {key}")
-                    response = requests.get(url)
+                    self.logger.info(f"Making GET request to {request_url} to validate the challenge for domain {domain} with key {key}")
+                    response = requests.get(request_url, headers=request_headers)
                     test_result["status_code"] = response.status_code
                     test_result["actual_content"] = response.text.strip()
                     if response.status_code == 200 and response.text.strip() == content.strip():
