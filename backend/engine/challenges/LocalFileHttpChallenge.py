@@ -1,6 +1,7 @@
 
 
 import os
+import shlex
 import time
 
 import requests
@@ -98,6 +99,9 @@ server {{
             test_result["server_ip"] = http_server_ip
             
         if not skipValidation:        
+            curl_cmd = f"curl -i {shlex.quote(request_url)}"
+            if request_headers:
+                curl_cmd = f"curl -i -H {shlex.quote('Host: ' + domain)} {shlex.quote(request_url)}"
             while tryCount < 3 and not isOk:
                 try:
                     self.logger.info(f"Making GET request to {request_url} to validate the challenge for domain {domain} with key {key}")
@@ -107,6 +111,7 @@ server {{
                     if response.status_code == 200 and response.text.strip() == content.strip():
                         isOk = True
                     else:
+                        self.logger.error(f"Sample command to reproduce the pre-validation: {curl_cmd}")
                         self.logger.error(f"HTTP challenge validation failed for domain {domain} with key {key}. status code {response.status_code}. Actual content: {response.text.strip()}")
                         time.sleep(15)  # Wait for 15 seconds before retrying
                         tryCount += 1
@@ -114,6 +119,7 @@ server {{
                     test_result["status_code"] = 500
                     test_result["actual_content"] = "Error making the requests"
                     self.logger.error(f"Error while making GET request to {url}. {e}")
+                    self.logger.error(f"Sample command to reproduce the pre-validation: {curl_cmd}")
                     tryCount += 1
         else:
             self.logger.info(f"Skipping HTTP challenge pre-validation for domain {domain} with key {key}")
